@@ -541,7 +541,7 @@
 
   <div class="upload-section">
 
-    <div class="section-label">
+    <div class="section-label">// Target File</div>
 
     <div class="drop-zone" id="dropZone">
       <span class="drop-icon">⬡</span>
@@ -553,8 +553,8 @@
 
     <div class="divider">OR PASTE CODE</div>
 
-    <div class="section-label">
-    <textarea class="code-area" id="code" placeholder="
+    <div class="section-label">// Code Input</div>
+    <textarea class="code-area" id="code" placeholder="// Paste Python or binary content here..."></textarea>
 
     <button class="scan-btn" id="scanBtn" onclick="scan()">
       <span id="btnText">▶ &nbsp;INITIATE SCAN</span>
@@ -684,7 +684,7 @@
       <div class="result-card ${verdictClass}">
         <div class="verdict-banner">
           <div>
-            <div style="font-size:0.68rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim);margin-bottom:0.3rem;">
+            <div style="font-size:0.68rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim);margin-bottom:0.3rem;">// Verdict</div>
             <div class="verdict-label">${escapeHtml(verdictLabel)}</div>
           </div>
           <div class="verdict-confidence">
@@ -722,7 +722,7 @@
         <div class="summary-row">${escapeHtml(r.summary)}</div>
 
         <div class="hits-header">
-          <span>
+          <span>// Heuristic Hits</span>
           <span class="hits-count">${r.hits.length} trigger${r.hits.length !== 1 ? 's' : ''}</span>
         </div>
         ${hitsHtml}
