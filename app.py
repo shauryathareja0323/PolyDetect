@@ -15,6 +15,11 @@ def request_entity_too_large(e):
     return jsonify({"error": f"File too large. Maximum allowed size is {MAX_FILE_SIZE // (1024 * 1024)} MB."}), 413
 
 
+@app.route("/")
+def index():
+    return send_file("index.html")
+
+
 @app.route("/scan", methods=["POST"])
 def scan():
     if "file" not in request.files:
