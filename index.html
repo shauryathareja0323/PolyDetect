@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PolyDetect</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --bg: #080c10;
+    --bg2: #0d1117;
+    --bg3: #111820;
+    --panel: #0a0f16;
+    --border: #1e2d3d;
+    --border-glow: #1e3a5f;
+    --accent: #00d4ff;
+    --accent2: #0099cc;
+    --accent-dim: rgba(0, 212, 255, 0.08);
+    --accent-glow: rgba(0, 212, 255, 0.25);
+    --text: #c9d1d9;
+    --text-dim: #4a5568;
+    --text-bright: #e6edf3;
+    --clean: #00e676;
+    --suspicious: #ffb300;
+    --likely: #ff6d00;
+    --malware: #ff1744;
+    --clean-dim: rgba(0, 230, 118, 0.12);
+    --suspicious-dim: rgba(255, 179, 0, 0.12);
+    --likely-dim: rgba(255, 109, 0, 0.12);
+    --malware-dim: rgba(255, 23, 68, 0.12);
+    --font-mono: 'Share Tech Mono', monospace;
+    --font-display: 'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Scan line effect */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.05) 2px,
+      rgba(0,0,0,0.05) 4px
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .page {
+    position: relative;
+    z-index: 1;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 2rem 0 2rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 2.5rem;
+    animation: fadeDown 0.6s ease both;
+  }
+
+  .logo {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 2rem;
+    letter-spacing: -0.02em;
+    color: var(--text-bright);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .logo-bracket {
+    color: var(--accent);
+    font-weight: 400;
+  }
+
+  .logo-tag {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--accent);
+    background: var(--accent-dim);
+    border: 1px solid rgba(0,212,255,0.2);
+    padding: 2px 8px;
+    border-radius: 2px;
+    letter-spacing: 0.1em;
+    margin-left: 0.5rem;
+    margin-bottom: 4px;
+  }
+
+  .header-meta {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    text-align: right;
+    line-height: 1.8;
+  }
+
+  .status-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    background: var(--clean);
+    border-radius: 50%;
+    margin-right: 5px;
+    animation: pulse-dot 2s infinite;
+    vertical-align: middle;
+  }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── Upload Zone ── */
+  .upload-section {
+    animation: fadeUp 0.6s 0.1s ease both;
+  }
+
+  .section-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.15em;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+  }
+
+  .drop-zone {
+    border: 1px dashed var(--border-glow);
+    background: var(--panel);
+    padding: 2.5rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .drop-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--accent-dim);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .drop-zone:hover::before,
+  .drop-zone.dragover::before {
+    opacity: 1;
+  }
+
+  .drop-zone:hover,
+  .drop-zone.dragover {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), inset 0 0 30px var(--accent-glow);
+  }
+
+  .drop-icon {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+    display: block;
+    filter: grayscale(0.5);
+  }
+
+  .drop-label {
+    color: var(--text-dim);
+    font-size: 0.85rem;
+  }
+
+  .drop-label strong {
+    color: var(--accent);
+  }
+
+  .drop-sublabel {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    margin-top: 0.3rem;
+    opacity: 0.6;
+  }
+
+  .file-selected {
+    margin-top: 0.6rem;
+    font-size: 0.78rem;
+    color: var(--accent);
+    min-height: 1.2em;
+    transition: color 0.2s;
+  }
+
+  /* ── Divider ── */
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 1.2rem 0;
+    color: var(--text-dim);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+  }
+  .divider::before, .divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ── Textarea ── */
+  .code-area {
+    width: 100%;
+    height: 130px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 0.8rem 1rem;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    resize: vertical;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    outline: none;
+    line-height: 1.6;
+  }
+
+  .code-area::placeholder {
+    color: var(--text-dim);
+    opacity: 0.5;
+  }
+
+  .code-area:focus {
+    border-color: var(--accent2);
+    box-shadow: 0 0 0 1px var(--accent2), inset 0 0 20px rgba(0,153,204,0.05);
+  }
+
+  /* ── Scan Button ── */
+  .scan-btn {
+    width: 100%;
+    margin-top: 1rem;
+    padding: 0.9rem;
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    letter-spacing: 0.15em;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.2s ease;
+    text-transform: uppercase;
+  }
+
+  .scan-btn::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: var(--accent);
+    transition: left 0.25s ease;
+    z-index: 0;
+  }
+
+  .scan-btn:not(:disabled):hover::before { left: 0; }
+  .scan-btn:not(:disabled):hover { color: var(--bg); }
+
+  .scan-btn span { position: relative; z-index: 1; }
+
+  .scan-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* ── Result Panel ── */
+  #result {
+    margin-top: 2rem;
+    animation: fadeUp 0.4s ease both;
+  }
+
+  .result-card {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    overflow: hidden;
+  }
+
+  .result-card.verdict-clean    { border-color: var(--clean); }
+  .result-card.verdict-suspicious { border-color: var(--suspicious); }
+  .result-card.verdict-likely_malware { border-color: var(--likely); }
+  .result-card.verdict-malware  { border-color: var(--malware); }
+
+  .verdict-banner {
+    padding: 1.2rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .verdict-clean    .verdict-banner { background: var(--clean-dim); }
+  .verdict-suspicious .verdict-banner { background: var(--suspicious-dim); }
+  .verdict-likely_malware .verdict-banner { background: var(--likely-dim); }
+  .verdict-malware  .verdict-banner { background: var(--malware-dim); }
+
+  .verdict-label {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.4rem;
+    letter-spacing: -0.01em;
+  }
+
+  .verdict-clean    .verdict-label { color: var(--clean); }
+  .verdict-suspicious .verdict-label { color: var(--suspicious); }
+  .verdict-likely_malware .verdict-label { color: var(--likely); }
+  .verdict-malware  .verdict-label { color: var(--malware); }
+
+  .verdict-confidence {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    text-align: right;
+    line-height: 2;
+  }
+
+  .confidence-bar-wrap {
+    width: 100px;
+    height: 4px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  .confidence-bar {
+    height: 100%;
+    transition: width 0.6s ease;
+  }
+
+  .verdict-clean    .confidence-bar { background: var(--clean); }
+  .verdict-suspicious .confidence-bar { background: var(--suspicious); }
+  .verdict-likely_malware .confidence-bar { background: var(--likely); }
+  .verdict-malware  .confidence-bar { background: var(--malware); }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .meta-cell {
+    padding: 0.9rem 1.2rem;
+    border-right: 1px solid var(--border);
+  }
+  .meta-cell:last-child { border-right: none; }
+
+  .meta-key {
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.25rem;
+  }
+
+  .meta-val {
+    font-size: 0.85rem;
+    color: var(--text-bright);
+    word-break: break-all;
+  }
+
+  .summary-row {
+    padding: 0.8rem 1.2rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+
+  /* ── Hits ── */
+  .hits-header {
+    padding: 0.7rem 1.2rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    background: var(--bg2);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .hits-count {
+    color: var(--accent);
+  }
+
+  .hit-item {
+    padding: 0.9rem 1.2rem;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.6rem 1rem;
+    align-items: start;
+    transition: background 0.15s;
+  }
+
+  .hit-item:hover { background: var(--bg3); }
+
+  .sev-badge {
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 2px;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .sev-low      { color: #64b5f6; background: rgba(100,181,246,0.12); border: 1px solid rgba(100,181,246,0.3); }
+  .sev-medium   { color: var(--suspicious); background: var(--suspicious-dim); border: 1px solid rgba(255,179,0,0.3); }
+  .sev-high     { color: var(--likely); background: var(--likely-dim); border: 1px solid rgba(255,109,0,0.3); }
+  .sev-critical { color: var(--malware); background: var(--malware-dim); border: 1px solid rgba(255,23,68,0.3); }
+
+  .hit-name {
+    font-size: 0.85rem;
+    color: var(--text-bright);
+    line-height: 1.4;
+  }
+
+  .hit-desc {
+    grid-column: 2;
+    font-size: 0.76rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+
+  .hit-score {
+    font-size: 0.78rem;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .no-hits {
+    padding: 1.5rem 1.2rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--clean);
+    text-align: center;
+  }
+
+  /* ── Error ── */
+  .error-card {
+    border: 1px solid var(--malware);
+    background: var(--malware-dim);
+    padding: 1rem 1.2rem;
+    font-size: 0.85rem;
+    color: var(--malware);
+  }
+
+  /* ── Loading ── */
+  .loading-wrap {
+    padding: 2rem;
+    text-align: center;
+    border: 1px solid var(--border);
+    background: var(--panel);
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 28px;
+    height: 28px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-bottom: 0.8rem;
+  }
+
+  .loading-label {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    letter-spacing: 0.1em;
+  }
+
+  /* ── Animations ── */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+</style>
+</head>
+
+<body>
+<div class="page">
+
+  <header>
+    <div class="logo">
+      <span class="logo-bracket">[</span>POLY<span style="color:var(--accent)">DETECT</span><span class="logo-bracket">]</span>
+      <span class="logo-tag">v1.0</span>
+    </div>
+    <div class="header-meta">
+      <div><span class="status-dot"></span>SYSTEM ONLINE</div>
+      <div>Heuristic Malware Analyser</div>
+      <div>Python · PE/EXE · Binary</div>
+    </div>
+  </header>
+
+  <div class="upload-section">
+
+    <div class="section-label">// Target File</div>
+
+    <div class="drop-zone" id="dropZone">
+      <span class="drop-icon">⬡</span>
+      <div class="drop-label"><strong>Drop file here</strong> or click to browse</div>
+      <div class="drop-sublabel">.py · .exe · .dll · .bin · .com and more</div>
+    </div>
+    <input type="file" id="fileInput" hidden>
+    <div class="file-selected" id="fileLabel"></div>
+
+    <div class="divider">OR PASTE CODE</div>
+
+    <div class="section-label">// Code Input</div>
+    <textarea class="code-area" id="code" placeholder="// Paste Python or binary content here..."></textarea>
+
+    <button class="scan-btn" id="scanBtn" onclick="scan()">
+      <span id="btnText">▶ &nbsp;INITIATE SCAN</span>
+    </button>
+  </div>
+
+  <div id="result"></div>
+
+</div>
+
+<script>
+  const API_URL = "http://127.0.0.1:5000/scan";
+
+  let currentFile = null;
+
+  const fileInput  = document.getElementById("fileInput");
+  const dropZone   = document.getElementById("dropZone");
+  const fileLabel  = document.getElementById("fileLabel");
+  const resultDiv  = document.getElementById("result");
+  const scanBtn    = document.getElementById("scanBtn");
+  const btnText    = document.getElementById("btnText");
+
+  // ── File selection via click ──
+  dropZone.addEventListener("click", () => fileInput.click());
+
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  // ── Drag and drop ──
+  dropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropZone.classList.add("dragover");
+  });
+
+  dropZone.addEventListener("dragleave", () => {
+    dropZone.classList.remove("dragover");
+  });
+
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+
+  function setFile(file) {
+    currentFile = file;
+    const kb = (file.size / 1024).toFixed(1);
+    fileLabel.textContent = `✓ ${file.name}  (${kb} KB)`;
+  }
+
+  // ── Scan ──
+  async function scan() {
+    const formData = new FormData();
+
+    if (currentFile) {
+      formData.append("file", currentFile);
+    } else {
+      const text = document.getElementById("code").value.trim();
+      if (!text) {
+        showError("No input provided. Drop a file or paste code.");
+        return;
+      }
+      const blob = new Blob([text], { type: "text/plain" });
+      formData.append("file", blob, "pasted.py");
+    }
+
+    setLoading(true);
+
+    try {
+      const res = await fetch(API_URL, { method: "POST", body: formData });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showError(data.error || `Server error: ${res.status}`);
+        return;
+      }
+
+      render(data);
+    } catch (err) {
+      showError("Could not reach the scan server. Is it running on port 5000?");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function setLoading(loading) {
+    scanBtn.disabled = loading;
+    if (loading) {
+      resultDiv.innerHTML = `
+        <div class="loading-wrap">
+          <div class="spinner"></div>
+          <div class="loading-label">ANALYSING TARGET...</div>
+        </div>`;
+      btnText.textContent = "SCANNING...";
+    } else {
+      btnText.innerHTML = "&#9654; &nbsp;INITIATE SCAN";
+    }
+  }
+
+  function showError(msg) {
+    resultDiv.innerHTML = `<div class="error-card">⚠ ${escapeHtml(msg)}</div>`;
+  }
+
+  function render(r) {
+    const verdictClass = `verdict-${r.verdict}`;
+    const verdictLabel = r.verdict.replace(/_/g, " ").toUpperCase();
+
+    const fileSizeStr = r.file_size < 1024
+      ? `${r.file_size} B`
+      : r.file_size < 1024 * 1024
+        ? `${(r.file_size / 1024).toFixed(1)} KB`
+        : `${(r.file_size / (1024 * 1024)).toFixed(2)} MB`;
+
+    const hitsHtml = r.hits.length === 0
+      ? `<div class="no-hits">✓ No suspicious indicators detected</div>`
+      : r.hits.map(h => `
+          <div class="hit-item">
+            <span class="sev-badge sev-${h.severity}">${escapeHtml(h.severity)}</span>
+            <span class="hit-name">${escapeHtml(h.name)}</span>
+            <span class="hit-score">+${h.score}</span>
+            <span class="hit-desc">${escapeHtml(h.description)}</span>
+          </div>
+        `).join("");
+
+    resultDiv.innerHTML = `
+      <div class="result-card ${verdictClass}">
+        <div class="verdict-banner">
+          <div>
+            <div style="font-size:0.68rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim);margin-bottom:0.3rem;">// Verdict</div>
+            <div class="verdict-label">${escapeHtml(verdictLabel)}</div>
+          </div>
+          <div class="verdict-confidence">
+            <div>CONFIDENCE</div>
+            <div style="font-size:1.1rem;color:var(--text-bright);margin:2px 0;">${r.confidence}%</div>
+            <div class="confidence-bar-wrap">
+              <div class="confidence-bar" style="width:${r.confidence}%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-cell">
+            <div class="meta-key">File</div>
+            <div class="meta-val">${escapeHtml(r.file_name)}</div>
+          </div>
+          <div class="meta-cell">
+            <div class="meta-key">Type</div>
+            <div class="meta-val">${escapeHtml(r.file_type)}</div>
+          </div>
+          <div class="meta-cell">
+            <div class="meta-key">Size</div>
+            <div class="meta-val">${escapeHtml(fileSizeStr)}</div>
+          </div>
+          <div class="meta-cell">
+            <div class="meta-key">Entropy</div>
+            <div class="meta-val">${r.entropy}</div>
+          </div>
+          <div class="meta-cell">
+            <div class="meta-key">Score</div>
+            <div class="meta-val">${r.total_score}</div>
+          </div>
+        </div>
+
+        <div class="summary-row">${escapeHtml(r.summary)}</div>
+
+        <div class="hits-header">
+          <span>// Heuristic Hits</span>
+          <span class="hits-count">${r.hits.length} trigger${r.hits.length !== 1 ? 's' : ''}</span>
+        </div>
+        ${hitsHtml}
+      </div>
+    `;
+  }
+
+  // Sanitize values before injecting into innerHTML to prevent XSS
+  function escapeHtml(str) {
+    const el = document.createElement("div");
+    el.textContent = String(str ?? "");
+    return el.innerHTML;
+  }
+</script>
+
+</body>
+</html>
