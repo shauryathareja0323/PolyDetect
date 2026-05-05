@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 from detector import dispatch_analyse, MAX_FILE_SIZE
 import os
