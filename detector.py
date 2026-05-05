@@ -13,12 +13,7 @@ from collections import Counter
 from dataclasses import dataclass, asdict
 from typing import Optional
 
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
-
-
-# ─────────────────────────────────────────────
-#  Shared Utilities
-# ─────────────────────────────────────────────
+MAX_FILE_SIZE = 10 * 1024 * 1024  
 
 def calculate_entropy(data: bytes) -> float:
     """Shannon entropy – high entropy = compressed/encrypted/polymorphic code."""
@@ -28,18 +23,12 @@ def calculate_entropy(data: bytes) -> float:
     total = len(data)
     return -sum((c / total) * math.log2(c / total) for c in counts.values())
 
-
-# ─────────────────────────────────────────────
-#  Heuristic Result
-# ─────────────────────────────────────────────
-
 @dataclass
 class HeuristicHit:
     name: str
     description: str
-    severity: str          # low / medium / high / critical
-    score: int             # contribution to total score
-
+    severity: str          
+    score: int             
 
 @dataclass
 class DetectionReport:
@@ -48,18 +37,13 @@ class DetectionReport:
     file_size: int
     entropy: float
     total_score: int
-    verdict: str           # clean / suspicious / likely_malware / malware
-    confidence: int        # 0-100
+    verdict: str           
+    confidence: int        
     hits: list[dict]
     summary: str
 
-
-# ─────────────────────────────────────────────
-#  Python Script Analyser
-# ─────────────────────────────────────────────
-
 PYTHON_HEURISTICS = [
-    # (pattern, name, description, severity, score)
+    
     (r'\bexec\s*\(', "exec() call", "Executes dynamic code strings – classic polymorphic vector", "high", 20),
     (r'\beval\s*\(', "eval() call", "Evaluates dynamic expressions – frequently abused by malware", "high", 20),
     (r'\bcompile\s*\(', "compile() call", "Compiles code at runtime – used in metamorphic engines", "medium", 15),
@@ -82,7 +66,6 @@ PYTHON_HEURISTICS = [
     (r'__builtins__\[|getattr\s*\(\s*__builtins__', "Builtin hijacking", "Accesses builtins via dictionary to bypass static analysis", "high", 20),
 ]
 
-
 def analyse_python(content: bytes, file_name: str) -> DetectionReport:
     try:
         text = content.decode("utf-8", errors="replace")
@@ -93,21 +76,18 @@ def analyse_python(content: bytes, file_name: str) -> DetectionReport:
     hits = []
     total_score = 0
 
-    # Entropy heuristic
     if entropy > 5.5:
         h = HeuristicHit("High entropy", f"Entropy = {entropy:.2f} (>5.5) – suggests encrypted/compressed payload",
                           "high" if entropy < 6.5 else "critical", 20 if entropy < 6.5 else 35)
         hits.append(h)
         total_score += h.score
 
-    # Pattern heuristics
     for pattern, name, desc, severity, score in PYTHON_HEURISTICS:
         if re.search(pattern, text):
             h = HeuristicHit(name, desc, severity, score)
             hits.append(h)
             total_score += score
 
-    # Obfuscation ratio: ratio of non-ASCII to total
     non_ascii = sum(1 for c in text if ord(c) > 127)
     if len(text) > 0 and non_ascii / len(text) > 0.05:
         h = HeuristicHit("High non-ASCII ratio",
@@ -116,8 +96,6 @@ def analyse_python(content: bytes, file_name: str) -> DetectionReport:
         hits.append(h)
         total_score += h.score
 
-    # Very long single lines (obfuscated one-liners)
-    # Only counts the first offending line to avoid score inflation
     for line in text.splitlines():
         if len(line) > 500:
             h = HeuristicHit("Abnormally long line",
@@ -125,14 +103,9 @@ def analyse_python(content: bytes, file_name: str) -> DetectionReport:
                               "high", 18)
             hits.append(h)
             total_score += h.score
-            break  # count once
+            break  
 
     return _build_report(file_name, "Python Script (.py)", len(content), entropy, total_score, hits)
-
-
-# ─────────────────────────────────────────────
-#  PE / EXE Analyser
-# ─────────────────────────────────────────────
 
 PE_SUSPICIOUS_IMPORTS = {
     "VirtualAlloc": ("Memory allocation", "Allocates executable memory – shellcode staging", "high", 18),
@@ -164,12 +137,10 @@ KNOWN_PACKER_SIGNATURES = [
     (b"PETITE", "Petite packer", "Petite packer signature", "high", 20),
 ]
 
-
 def analyse_pe(content: bytes, file_name: str) -> DetectionReport:
     hits = []
     total_score = 0
 
-    # Check MZ header
     if len(content) < 64 or content[:2] != b"MZ":
         return DetectionReport(
             file_name=file_name,
@@ -185,7 +156,6 @@ def analyse_pe(content: bytes, file_name: str) -> DetectionReport:
 
     entropy = calculate_entropy(content)
 
-    # Overall entropy
     if entropy > 6.5:
         h = HeuristicHit("Very high PE entropy",
                           f"Entropy = {entropy:.2f} – strongly suggests packed/encrypted binary",
@@ -199,21 +169,18 @@ def analyse_pe(content: bytes, file_name: str) -> DetectionReport:
         hits.append(h)
         total_score += h.score
 
-    # Packer signatures
     for sig, name, desc, severity, score in KNOWN_PACKER_SIGNATURES:
         if sig in content:
             h = HeuristicHit(name, desc, severity, score)
             hits.append(h)
             total_score += score
 
-    # Suspicious imports (scan raw bytes for import name strings)
     for api_name, (name, desc, severity, score) in PE_SUSPICIOUS_IMPORTS.items():
         if api_name.encode() in content:
             h = HeuristicHit(f"Import: {api_name}", desc, severity, score)
             hits.append(h)
             total_score += score
 
-    # Suspicious strings
     suspicious_strings = [
         (b"cmd.exe", "cmd.exe string", "References Windows command interpreter", "medium", 10),
         (b"powershell", "PowerShell string", "References PowerShell – often used in staged attacks", "high", 18),
@@ -231,7 +198,6 @@ def analyse_pe(content: bytes, file_name: str) -> DetectionReport:
             hits.append(h)
             total_score += score
 
-    # Section entropy analysis (parse section table)
     try:
         e_lfanew = struct.unpack_from("<I", content, 0x3C)[0]
         if e_lfanew + 4 < len(content) and content[e_lfanew:e_lfanew+4] == b"PE\x00\x00":
@@ -255,14 +221,9 @@ def analyse_pe(content: bytes, file_name: str) -> DetectionReport:
                         hits.append(h)
                         total_score += h.score
     except Exception:
-        pass  # PE parsing best-effort
+        pass  
 
     return _build_report(file_name, "PE/EXE (Windows Binary)", len(content), entropy, total_score, hits)
-
-
-# ─────────────────────────────────────────────
-#  Shared Dispatch
-# ─────────────────────────────────────────────
 
 def dispatch_analyse(content: bytes, file_name: str) -> DetectionReport:
     """Single entry point for routing content to the right analyser."""
@@ -279,11 +240,6 @@ def dispatch_analyse(content: bytes, file_name: str) -> DetectionReport:
         report.file_type = f"Unknown ({ext or 'no extension'})"
         return report
 
-
-# ─────────────────────────────────────────────
-#  Verdict Builder
-# ─────────────────────────────────────────────
-
 def _build_report(file_name, file_type, file_size, entropy, total_score, hits) -> DetectionReport:
     if total_score >= 80:
         verdict = "malware"
@@ -295,7 +251,7 @@ def _build_report(file_name, file_type, file_size, entropy, total_score, hits) -
         summary = "SUSPICIOUS — Several heuristic indicators triggered. Treat with caution."
     elif total_score >= 20:
         verdict = "suspicious"
-        # Fixed: grows meaningfully within this band (was 35 + total_score, hitting ceiling too early)
+        
         confidence = min(65, 35 + (total_score - 20))
         summary = "POSSIBLY SUSPICIOUS — Some indicators found. Manual review recommended."
     else:
@@ -315,11 +271,6 @@ def _build_report(file_name, file_type, file_size, entropy, total_score, hits) -
         summary=summary
     )
 
-
-# ─────────────────────────────────────────────
-#  Entry Point
-# ─────────────────────────────────────────────
-
 def analyse_file(path: str) -> dict:
     with open(path, "rb") as f:
         content = f.read()
@@ -329,7 +280,6 @@ def analyse_file(path: str) -> dict:
 
     file_name = os.path.basename(path)
     return asdict(dispatch_analyse(content, file_name))
-
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
